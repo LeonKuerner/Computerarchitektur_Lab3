@@ -37,18 +37,18 @@ bool clock_imu_update(void)
 
     if (tilt_state == TILT_LEFT)
     {
-        if (accel_x > -CLOCK_IMU_TILT_RELEASE_MG)
+        if (accel_y > -CLOCK_IMU_TILT_RELEASE_MG)
             tilt_state = TILT_NEUTRAL;
         return false;
     }
     if (tilt_state == TILT_RIGHT)
     {
-        if (accel_x < CLOCK_IMU_TILT_RELEASE_MG)
+        if (accel_y < CLOCK_IMU_TILT_RELEASE_MG)
             tilt_state = TILT_NEUTRAL;
         return false;
     }
 
-    if (accel_x <= -CLOCK_IMU_TILT_ENTER_MG)
+    if (accel_y <= -CLOCK_IMU_TILT_ENTER_MG)
     {
         tilt_state = TILT_LEFT;
         if (!analog_display)
@@ -57,7 +57,7 @@ bool clock_imu_update(void)
             return true;
         }
     }
-    else if (accel_x >= CLOCK_IMU_TILT_ENTER_MG)
+    else if (accel_y >= CLOCK_IMU_TILT_ENTER_MG)
     {
         tilt_state = TILT_RIGHT;
         if (analog_display)
