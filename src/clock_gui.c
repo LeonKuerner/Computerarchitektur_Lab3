@@ -331,6 +331,13 @@ void clock_gui_init(void)
     lv_screen_load(ui_Screen1);
 }
 
+void clock_gui_select_analog(bool analog)
+{
+    lv_obj_t *screen = analog ? ui_Screen1 : ui_Screen2;
+    if (lv_screen_active() != screen)
+        lv_screen_load(screen);
+}
+
 void clock_gui_update(uint64_t tick_us)
 {
     int hours_arr;
@@ -411,18 +418,5 @@ void clock_gui_update(uint64_t tick_us)
         string_len = snprintf(string, sizeof(string), "%02d", seconds);
         lv_textarea_set_text(ui_Screen2_Seconds, string);
     }
-
-    /** TODO: Change change the screen according to IMU */
-    #if 1
-    static int second_changing = -1;
-    if (seconds % 10 == 0 && seconds != second_changing) {
-        second_changing = seconds;
-        if (lv_screen_active() == ui_Screen1) {
-            lv_screen_load(ui_Screen2);
-        } else {
-            lv_screen_load(ui_Screen1);
-        }
-    }
-    #endif
 
 }

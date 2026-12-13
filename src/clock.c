@@ -11,6 +11,7 @@
 #include "clock.h"
 #include "clock_cursor.h"
 #include "clock_gui.h"
+#include "clock_imu.h"
 #include "clock_time.h"
 #include "clock_dcf77.h"
 
@@ -29,8 +30,11 @@ void control_fn(void *)
 
         tick_us = time_us_64();
 
-        /** TODO: BEGIN Insert code to check for IMU changes */
-        /** TODO: END Insert code to check for IMU changes */
+        if (clock_imu_update())
+        {
+            clock_gui_select_analog(clock_imu_is_analog());
+            update_gui = true;
+        }
 
         // Check the cursor for movement / and whether it's supposed to hide (after a few seconds)
         if (clock_cursor_update(tick_us))
@@ -56,8 +60,9 @@ int main()
     if (0 != (ret = DEV_Module_Init()))
         ERROR(ret, "DEV_Module_Init");
 
-    /** TODO: BEGIN You may need to add Your own initialization for IMU */
-    /** TODO: END You may need to add Your own initialization for IMU */
+    if (!clock_imu_init())
+        ERROR(1, "clock_imu_init");
+
     clock_time_init();
     clock_gui_init();
     clock_dcf77_init();
