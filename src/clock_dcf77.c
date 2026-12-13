@@ -8,6 +8,7 @@
  */
 #include <pico/stdlib.h>
 #include <stdint.h>
+#include <stdbool.h>
 #include <assert.h>
 #include <string.h>
 
@@ -18,6 +19,13 @@
 #include "clock.h"
 #include "clock_dcf77.h"
 #include "clock_time.h"
+
+#define DCF77_FRAME_BITS 59
+
+#define GPIO_LED_MONO   1
+#define GPIO_LED_RED    5
+#define GPIO_LED_GREEN  3
+#define GPIO_LED_BLUE   4
 
 static const int DCF77_PULSE_THRESHOLD_MIN_LOW = 180;
 static const int DCF77_PULSE_THRESHOLD_MIN_HIGH = 220;
@@ -41,28 +49,39 @@ typedef struct
 static DCF77_Bitarray dcf77_bitarray;
 
 /* XXX: BEGIN THIS MAY BE DELETED */
+static int DCF77_flip_century_count = 0;
+static int DCF77_start_year = DCF77_ASSUME_START_YEAR;
+/* XXX: END THIS MAY BE DELETED */
+
 static TaskHandle_t clock_dcf77_handle_decode = NULL;
 static bool dcf77_synced = false;
 static bool dcf77_has_valid_minute = false;
 static int dcf77_sec_led_ms = 0;
 
-static void DCF77_decode_fn(void *params)
+static void dcf77_init_leds(void)
 {
-    (void)params;
-    clock_dcf77_event_t event;
+    gpio_init(GPIO_LED_MONO);
+    gpio_set_dir(GPIO_LED_MONO, GPIO_OUT);
+    gpio_put(GPIO_LED_MONO, 0);
 
-    while (1)
-    {
-        if (xQueueReceive(clock_dcf77_queue, &event, portMAX_DELAY) == pdTRUE)
-        {
-            dcf77_feed_event(&dcf77_bitarray, event);
-        }
-    }
+    gpio_init(GPIO_LED_RED);
+    gpio_set_dir(GPIO_LED_RED, GPIO_OUT);
+    gpio_init(GPIO_LED_GREEN);
+    gpio_set_dir(GPIO_LED_GREEN, GPIO_OUT);
+    gpio_init(GPIO_LED_BLUE);
+    gpio_set_dir(GPIO_LED_BLUE, GPIO_OUT);
+
+    gpio_put(GPIO_LED_RED, 1);
+    gpio_put(GPIO_LED_GREEN, 0);
+    gpio_put(GPIO_LED_BLUE, 0);
 }
-/* XXX: END THIS MAY BE DELETED */
 
-/**  TODO: BEGIN delete const int definition */
-/** TODO: END delete const int definition */
+static void dcf77_set_rgb_status(bool red, bool green, bool blue)
+{
+    gpio_put(GPIO_LED_RED, red ? 1 : 0);
+    gpio_put(GPIO_LED_GREEN, green ? 1 : 0);
+    gpio_put(GPIO_LED_BLUE, blue ? 1 : 0);
+}
 
 static void dcf77_init(DCF77_Bitarray *bitarray)
 {
@@ -95,60 +114,67 @@ static bool dcf77_parse_frame(const DCF77_Bitarray *bitarray, clock_dcf77_time_t
     assert(time != NULL);
 
     /** TODO: BEGIN Decoding the bits */
-    if (bitarray->bit_index < 58)
+    if (bitarray->bit_index != DCF77_FRAME_BITS)
         return false;
 
-    for (int i = 0; i < 58; i++)
+    for (int i = 0; i < DCF77_FRAME_BITS; i++)
     {
         if (bitarray->bits[i] > 1)
             return false;
     }
 
+    if (bitarray->bits[20] != 1)
+        return false;
+
+    uint8_t tz_bits = (uint8_t)((bitarray->bits[18] << 1) | bitarray->bits[17]);
+    if (tz_bits != 0x01 && tz_bits != 0x02)
+        return false;
+
     int minute = 0;
     for (int i = 0; i < 4; i++)
-        minute += bitarray->bits[i + 20] * bcd_1s_weights[i];
+        minute += bitarray->bits[i + 21] * bcd_1s_weights[i];
     for (int i = 0; i < 3; i++)
-        minute += bitarray->bits[i + 24] * bcd_10s_weights[i];
+        minute += bitarray->bits[i + 25] * bcd_10s_weights[i];
 
     int hour = 0;
     for (int i = 0; i < 4; i++)
-        hour += bitarray->bits[i + 28] * bcd_1s_weights[i];
+        hour += bitarray->bits[i + 29] * bcd_1s_weights[i];
     for (int i = 0; i < 2; i++)
-        hour += bitarray->bits[i + 32] * bcd_10s_weights[i];
+        hour += bitarray->bits[i + 33] * bcd_10s_weights[i];
 
     int day = 0;
     for (int i = 0; i < 4; i++)
-        day += bitarray->bits[i + 35] * bcd_1s_weights[i];
+        day += bitarray->bits[i + 36] * bcd_1s_weights[i];
     for (int i = 0; i < 2; i++)
-        day += bitarray->bits[i + 39] * bcd_10s_weights[i];
+        day += bitarray->bits[i + 40] * bcd_10s_weights[i];
 
     int weekday = 0;
     for (int i = 0; i < 3; i++)
-        weekday += bitarray->bits[i + 41] * bcd_1s_weights[i];
+        weekday += bitarray->bits[i + 42] * bcd_1s_weights[i];
 
     int month = 0;
     for (int i = 0; i < 4; i++)
-        month += bitarray->bits[i + 44] * bcd_1s_weights[i];
-    month += bitarray->bits[48] * 10;
+        month += bitarray->bits[i + 45] * bcd_1s_weights[i];
+    month += bitarray->bits[49] * 10;
 
     int year = 0;
     for (int i = 0; i < 4; i++)
-        year += bitarray->bits[i + 49] * bcd_1s_weights[i];
+        year += bitarray->bits[i + 50] * bcd_1s_weights[i];
     for (int i = 0; i < 4; i++)
-        year += bitarray->bits[i + 53] * bcd_10s_weights[i];
-    year += DCF77_ASSUME_START_YEAR;
+        year += bitarray->bits[i + 54] * bcd_10s_weights[i];
+    year += DCF77_start_year;
 
-    int parity_minute = 0;
-    int parity_hour = 0;
-    int parity_date = 0;
+    int parity_minute = bitarray->bits[28];
+    int parity_hour = bitarray->bits[35];
+    int parity_date = bitarray->bits[58];
 
-    for (int i = 20; i <= 27; i++)
+    for (int i = 21; i <= 27; i++)
         parity_minute ^= bitarray->bits[i];
 
-    for (int i = 28; i <= 34; i++)
+    for (int i = 29; i <= 34; i++)
         parity_hour ^= bitarray->bits[i];
 
-    for (int i = 35; i <= 57; i++)
+    for (int i = 36; i <= 57; i++)
         parity_date ^= bitarray->bits[i];
 
     if (parity_minute != 0 ||
@@ -173,9 +199,9 @@ static bool dcf77_parse_frame(const DCF77_Bitarray *bitarray, clock_dcf77_time_t
     if (month < 1 || month > 12)
         return false;
 
-    time->A1_switch_dst = bitarray->bits[17];
-    time->dst = bitarray->bits[18];
-    time->A2_insert_leap_sec = false;
+    time->A1_switch_dst = bitarray->bits[16];
+    time->dst = (tz_bits == 0x02);
+    time->A2_insert_leap_sec = bitarray->bits[19];
 
     time->minute = minute;
     time->hour = hour;
@@ -185,10 +211,10 @@ static bool dcf77_parse_frame(const DCF77_Bitarray *bitarray, clock_dcf77_time_t
     time->year = year;
 
     time->valid = true;
-        /** TODO: END Decoding the bits */
+    /** TODO: END Decoding the bits */
 
-        return true;
-    }
+    return true;
+}
 
 static inline void dcf77_feed_event(DCF77_Bitarray *bitarray, clock_dcf77_event_t event)
 {
@@ -198,14 +224,16 @@ static inline void dcf77_feed_event(DCF77_Bitarray *bitarray, clock_dcf77_event_
     switch (event)
     {
         case VALID_ZERO:
-            if (dcf77_synced && bitarray->bit_index < 59)
+            dcf77_set_rgb_status(false, false, true);
+            if (dcf77_synced && bitarray->bit_index < DCF77_FRAME_BITS)
             {
                 bitarray->bits[bitarray->bit_index++] = 0;
             }
             break;
 
         case VALID_ONE:
-            if (dcf77_synced && bitarray->bit_index < 59)
+            dcf77_set_rgb_status(false, true, false);
+            if (dcf77_synced && bitarray->bit_index < DCF77_FRAME_BITS)
             {
                 bitarray->bits[bitarray->bit_index++] = 1;
             }
@@ -221,6 +249,7 @@ static inline void dcf77_feed_event(DCF77_Bitarray *bitarray, clock_dcf77_event_
                 if (dcf77_parse_frame(bitarray, &decoded_time))
                 {
                     dcf77_has_valid_minute = true;
+                    dcf77_set_rgb_status(false, false, false);
                     clock_time_set_from_dcf77(
                         decoded_time.hour,
                         decoded_time.minute,
@@ -231,6 +260,7 @@ static inline void dcf77_feed_event(DCF77_Bitarray *bitarray, clock_dcf77_event_
                 else
                 {
                     dcf77_has_valid_minute = false;
+                    dcf77_set_rgb_status(true, false, false);
                 }
             }
             dcf77_reset(bitarray);
@@ -239,6 +269,7 @@ static inline void dcf77_feed_event(DCF77_Bitarray *bitarray, clock_dcf77_event_
 
         case INVALID:
             dcf77_has_valid_minute = false;
+            dcf77_set_rgb_status(true, false, false);
             dcf77_reset(bitarray);
             break;
 
@@ -249,33 +280,28 @@ static inline void dcf77_feed_event(DCF77_Bitarray *bitarray, clock_dcf77_event_
     /** TODO: END: Delete Analysing the seconds pulse */
 }
 
+static void DCF77_decode_fn(void *params)
+{
+    (void)params;
+    clock_dcf77_event_t event;
+
+    while (1)
+    {
+        if (xQueueReceive(clock_dcf77_queue, &event, portMAX_DELAY) == pdTRUE)
+        {
+            dcf77_feed_event(&dcf77_bitarray, event);
+        }
+    }
+}
 
 static void DCF77_sample_fn(void *params)
 {
-    const TickType_t xDelay =
-        pdMS_TO_TICKS(CLOCK_DCF77_SAMPLE_INTERVAL_DELAY_MS);
-
-    TickType_t xLastWakeTime = xTaskGetTickCount();
+    (void)params;
+    const TickType_t xDelay = pdMS_TO_TICKS(CLOCK_DCF77_SAMPLE_INTERVAL_DELAY_MS);
+    static TickType_t xLastWakeTime;
+    xLastWakeTime = xTaskGetTickCount();
 
     /** TODO: BEGIN Initialize sampling the values */
-    if (clock_dcf77_queue == NULL)
-    {
-        clock_dcf77_queue = xQueueCreate(32, sizeof(clock_dcf77_event_t));
-        assert(clock_dcf77_queue != NULL);
-    }
-
-    if (clock_dcf77_handle_decode == NULL)
-    {
-        BaseType_t dec_ret = xTaskCreate(
-            DCF77_decode_fn,
-            "DCF77_decode",
-            4 * configMINIMAL_STACK_SIZE,
-            NULL,
-            tskIDLE_PRIORITY + 1,
-            &clock_dcf77_handle_decode);
-        assert(dec_ret == pdPASS && clock_dcf77_handle_decode != NULL);
-    }
-
     int low_counter = 0;
     int pulse_counter = 0;
     bool have_first_falling_edge = false;
@@ -296,7 +322,7 @@ static void DCF77_sample_fn(void *params)
         if (dcf77_sec_led_ms >= 1000)
         {
             dcf77_sec_led_ms -= 1000;
-            // Monochrome LED toggle every second ([Req 1.2])
+            gpio_put(GPIO_LED_MONO, !gpio_get(GPIO_LED_MONO));
         }
 
         if (previous_signal && !current_signal)
@@ -369,13 +395,36 @@ bool clock_dcf77_init(void)
     int ret;
 
     dcf77_init(&dcf77_bitarray);
+    dcf77_init_leds();
+    dcf77_synced = false;
+    dcf77_has_valid_minute = false;
+    dcf77_sec_led_ms = 0;
 
     // Initialize DCF77 IO as input with pull-up resistor, and set up an interrupt on the falling edge
     gpio_init(DCF77_IO);
     gpio_set_function(DCF77_IO, GPIO_FUNC_SIO);
     gpio_set_dir(DCF77_IO, GPIO_IN);
     gpio_disable_pulls(DCF77_IO);
-    
+
+    if (clock_dcf77_queue == NULL)
+    {
+        clock_dcf77_queue = xQueueCreate(32, sizeof(clock_dcf77_event_t));
+        assert(clock_dcf77_queue != NULL);
+    }
+
+    if (clock_dcf77_handle_decode == NULL)
+    {
+        ret = xTaskCreate(
+            DCF77_decode_fn,
+            "DCF77_decode",
+            4 * configMINIMAL_STACK_SIZE,
+            NULL,
+            tskIDLE_PRIORITY + 1,
+            &clock_dcf77_handle_decode);
+        if (ret != pdPASS)
+            ERROR(ret, "xTaskCreate for DCF77_decode_fn returned != pdPASS");
+        assert(clock_dcf77_handle_decode != NULL);
+    }
 
     // Sample Task is the highest-priority Task and has configMAX_PRIORITIES-2 (one less than timer task)
     ret = xTaskCreate(DCF77_sample_fn, "DCF77_sample", 2*configMINIMAL_STACK_SIZE, NULL, CLOCK_DCF77_SAMPLE_TASK_PRIORITY, &clock_dcf77_handle_sample);
