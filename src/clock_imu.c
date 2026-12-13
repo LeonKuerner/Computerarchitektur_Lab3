@@ -29,7 +29,7 @@ bool clock_imu_init(void)
 bool clock_imu_update(void)
 {
     float accel_x, accel_y, accel_z;
-    if (qmi8658_read_accel_mg(&imu, &accel_x, &accel_y, &accel_z) != 0)
+    if (qmi8658_read_accel(&imu, &accel_x, &accel_y, &accel_z) != 0)
     {
         fprintf(stderr, "Failed to read QMI8658 accelerometer\n");
         return false;
