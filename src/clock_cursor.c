@@ -140,10 +140,12 @@ bool clock_cursor_update(uint64_t tick_us)
         cursor_visible_us = tick_us;
         update = true;
     }
-    if (!update || tick_us - cursor_visible_us < CURSOR_VISIBLE_TIME_US)
-        cursor_visible = false;
-    else
-        cursor_visible = true;
+    bool was_visible = cursor_visible;
+
+    cursor_visible = tick_us - cursor_visible_us <= CURSOR_VISIBLE_TIME_US;
+
+    if (cursor_visible != was_visible)
+        update = true;
 
     last_button = button;
     cursor_pos.x += diff_x;
