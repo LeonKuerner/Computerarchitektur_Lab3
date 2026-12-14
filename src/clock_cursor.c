@@ -49,6 +49,7 @@ static uint64_t cursor_visible_us = 0;
 static bool last_button = false;
 static uint64_t last_button_us = 0;
 static timezones_t current_timezone;
+static timezones_t base_timezone;
 static int tz_cycle = 0;
 
 bool clock_cursor_init()
@@ -67,6 +68,7 @@ bool clock_cursor_init()
 
     clock_time_set_timezone(TIMEZONE_WEST);
     clock_time_get_current_timezone(&current_timezone);
+    base_timezone = current_timezone;
 
     return true;
 }
@@ -114,8 +116,12 @@ static int16_t adc_to_timechange_value(uint16_t adc)
 
 bool clock_cursor_update(uint64_t tick_us)
 {
+    clock_time_get_current_timezone(&current_timezone);
+    if (current_timezone != TIMEZONE_EST)
+        base_timezone = current_timezone;
+
     timezones_t timezones[2];
-    timezones[0] = current_timezone;
+    timezones[0] = base_timezone;
     timezones[1] = TIMEZONE_EST;
     static uint64_t last_update_time_us = 0;
     static bool update;
@@ -149,6 +155,9 @@ bool clock_cursor_update(uint64_t tick_us)
 
         tz_cycle = (tz_cycle + 1) % 2;
         clock_time_set_timezone(timezones[tz_cycle]);
+        clock_time_get_current_timezone(&current_timezone);
+        if (current_timezone != TIMEZONE_EST)
+            base_timezone = current_timezone;
 
         update = true;
     }

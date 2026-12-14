@@ -200,7 +200,7 @@ static bool dcf77_parse_frame(const DCF77_Bitarray *bitarray, clock_dcf77_time_t
         return false;
 
     time->A1_switch_dst = bitarray->bits[16];
-    time->dst = (tz_bits == 0x02);
+    time->dst = (tz_bits == 0x01); // 01: CEST/MESZ, 10: CET/MEZ
     time->A2_insert_leap_sec = bitarray->bits[19];
 
     time->minute = minute;

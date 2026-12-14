@@ -158,10 +158,10 @@ void clock_time_set_from_dcf77(clock_dcf77_time_t* decoded_time) {
 
     if(decoded_time->dst) {
         current_timezone = TIMEZONE_WEST; // MESZ
-        timezone_offset_hours = timezone_def[1].hour_offset_UTC; // MESZ
+        timezone_offset_hours = timezone_def[TIMEZONE_WEST].hour_offset_UTC;
     } else {
         current_timezone = TIMEZONE_WET; // MEZ
-        timezone_offset_hours = timezone_def[2].hour_offset_UTC; // MEZ
+        timezone_offset_hours = timezone_def[TIMEZONE_WET].hour_offset_UTC;
     }
 
     seconds = 0;
@@ -213,6 +213,7 @@ void clock_time_set_timezone(timezones_t tz) {
     assert (tz >= 0 && tz < TIMEZONE_COUNT);
 
     LOCK;
+    current_timezone = tz;
     timezone_offset_hours = timezone_def[tz].hour_offset_UTC;
     UNLOCK;
 }
