@@ -3,6 +3,9 @@
 
 #include <pico/types.h>
 
+struct clock_dcf77_time;
+typedef struct clock_dcf77_time clock_dcf77_time_t;
+
 #define CLOCK_TIME_START_SECOND 0
 #define CLOCK_TIME_START_MINUTE 0
 #define CLOCK_TIME_START_HOUR   0
@@ -43,9 +46,10 @@ void clock_time_get_utc(int * hour, int * minute, int * second);
 void clock_time_get_local(int * hour, int * minute, int * second);
 void clock_time_get_local_date(int * hour, int * minute, int * second, int * day, int * month, int * year);
 
-void clock_time_set_from_dcf77(int hour, int minute, int day, int month, int year);
+void clock_time_set_from_dcf77(clock_dcf77_time_t* decoded_time);
 void clock_time_set_date(int day, int month, int year);
 void clock_time_get_date(int * day, int * month, int * year);
+void clock_time_get_weekday(int * weekday);
 
 bool clock_time_inc_second(uint64_t tick_us);
 
@@ -53,5 +57,6 @@ void clock_time_change_hour_utc(int change_value);
 void clock_time_change_minute_utc(int change_value);
 
 void clock_time_set_timezone(timezones_t tz);
+void clock_time_get_current_timezone(timezones_t *tz);
 
 #endif /* __CLOCK_TIME_H__ */

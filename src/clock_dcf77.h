@@ -11,7 +11,7 @@
 #define DCF77_IO 13
 
 /** TODO: You will need more data to this structure */
-typedef struct
+typedef struct clock_dcf77_time
 {
     bool A1_switch_dst;      // Announcement of DST change in the next hour
     bool dst;                // Daily-Savings time (MEZ) is in effect; MEZ = Winter time, MESZ = Summer time

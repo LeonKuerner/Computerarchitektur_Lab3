@@ -250,12 +250,7 @@ static inline void dcf77_feed_event(DCF77_Bitarray *bitarray, clock_dcf77_event_
                 {
                     dcf77_has_valid_minute = true;
                     dcf77_set_rgb_status(false, false, false);
-                    clock_time_set_from_dcf77(
-                        decoded_time.hour,
-                        decoded_time.minute,
-                        decoded_time.day,
-                        decoded_time.month,
-                        decoded_time.year);
+                    clock_time_set_from_dcf77(&decoded_time);
                 }
                 else
                 {
@@ -365,11 +360,11 @@ static void DCF77_sample_fn(void *params)
             {
                 clock_dcf77_event_t event = INVALID;
 
-                if (low_counter >= 70 && low_counter <= 130)
+                if (low_counter >= 50 && low_counter <= 140)
                 {
                     event = VALID_ZERO;
                 }
-                else if (low_counter >= 170 && low_counter <= 230)
+                else if (low_counter >= 160 && low_counter <= 250)
                 {
                     event = VALID_ONE;
                 }

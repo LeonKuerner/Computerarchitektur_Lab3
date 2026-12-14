@@ -21,7 +21,7 @@
 
 #define JOYSTICK_GPIO_X       26
 #define JOYSTICK_GPIO_Y       27
-#define JOYSTICK_GPIO_BUTTON  20
+#define JOYSTICK_GPIO_BUTTON  16
 
 
 /**

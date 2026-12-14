@@ -41,11 +41,15 @@ static lv_obj_t *ui_Screen1 = NULL;
 static lv_obj_t *ui_Screen1Day = NULL;
 static lv_obj_t *ui_Screen1Month = NULL;
 static lv_obj_t *ui_Screen1Year = NULL;
+static lv_obj_t *ui_Screen1Weekday = NULL;
+static lv_obj_t *ui_Screen1Timezone = NULL;
 
 static lv_obj_t *ui_Screen2 = NULL;
 static lv_obj_t *ui_Screen2Day = NULL;
 static lv_obj_t *ui_Screen2Month = NULL;
 static lv_obj_t *ui_Screen2Year = NULL;
+static lv_obj_t *ui_Screen2Weekday = NULL;
+static lv_obj_t *ui_Screen2Timezone = NULL;
 static lv_obj_t *ui_Screen2_Hour = NULL;
 static lv_obj_t *ui_Screen2_Minute = NULL;
 static lv_obj_t *ui_Screen2_Seconds = NULL;
@@ -125,7 +129,7 @@ static void clock_gui_text_init(lv_obj_t * obj, int x, int width, int max_length
     lv_obj_set_style_pad_bottom(obj, 1, LV_PART_MAIN| LV_STATE_DEFAULT);
     lv_textarea_set_max_length(obj, max_length);
     lv_textarea_set_placeholder_text(obj, "...");
-    lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_state(obj, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_border_width(obj, 1, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(obj, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN| LV_STATE_DEFAULT);
     lv_obj_set_style_text_decor(obj, LV_TEXT_DECOR_NONE, LV_PART_MAIN| LV_STATE_DEFAULT);
@@ -134,10 +138,28 @@ static void clock_gui_text_init(lv_obj_t * obj, int x, int width, int max_length
     lv_obj_set_style_bg_opa(obj, 192, LV_PART_MAIN| LV_STATE_DEFAULT);
 }
 
+static void clock_gui_info_label_init(lv_obj_t *screen, lv_obj_t **weekday_label,
+                                     lv_obj_t **timezone_label)
+{
+    *weekday_label = lv_label_create(screen);
+    lv_obj_set_pos(*weekday_label, 45, 175);
+    lv_obj_set_size(*weekday_label, 90, 24);
+    lv_obj_set_style_text_align(*weekday_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(*weekday_label, &lv_font_montserrat_18, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(*weekday_label, lv_color_hex(0x202020), LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    *timezone_label = lv_label_create(screen);
+    lv_obj_set_pos(*timezone_label, 135, 175);
+    lv_obj_set_size(*timezone_label, 60, 24);
+    lv_obj_set_style_text_align(*timezone_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(*timezone_label, &lv_font_montserrat_18, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(*timezone_label, lv_color_hex(0x202020), LV_PART_MAIN | LV_STATE_DEFAULT);
+}
+
 static void clock_gui_Screen1_init(void)
 {
     ui_Screen1 = lv_obj_create(NULL);
-    lv_obj_remove_flag(ui_Screen1, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+    lv_obj_remove_state(ui_Screen1, LV_OBJ_FLAG_SCROLLABLE); /// Flags
     lv_obj_set_style_bg_image_src(ui_Screen1, &clock_image, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     ui_Screen1Day = lv_textarea_create(ui_Screen1);
@@ -148,6 +170,8 @@ static void clock_gui_Screen1_init(void)
     
     ui_Screen1Year = lv_textarea_create(ui_Screen1);
     clock_gui_text_init(ui_Screen1Year, 135, 60, 4);
+
+    clock_gui_info_label_init(ui_Screen1, &ui_Screen1Weekday, &ui_Screen1Timezone);
 
     line_hour = lv_line_create(ui_Screen1);
     static lv_style_t line_h_style;
@@ -174,7 +198,7 @@ static void clock_gui_Screen1_init(void)
 static void clock_gui_Screen2_init(void)
 {
     ui_Screen2 = lv_obj_create(NULL);
-    lv_obj_remove_flag(ui_Screen2, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+    lv_obj_remove_state(ui_Screen2, LV_OBJ_FLAG_SCROLLABLE); /// Flags
     lv_obj_set_style_bg_color(ui_Screen2, lv_color_hex(0x262626), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(ui_Screen2, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_grad_color(ui_Screen2, lv_color_hex(0x7EBBFF), LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -190,6 +214,8 @@ static void clock_gui_Screen2_init(void)
 
     ui_Screen2Year = lv_textarea_create(ui_Screen2);
     clock_gui_text_init(ui_Screen2Year, 135, 60, 4);
+
+    clock_gui_info_label_init(ui_Screen2, &ui_Screen2Weekday, &ui_Screen2Timezone);
 
     ui_Screen2_Hour = lv_textarea_create(ui_Screen2);
     lv_obj_set_width(ui_Screen2_Hour, 60);
@@ -341,6 +367,9 @@ void clock_gui_select_analog(bool analog)
 void clock_gui_update(uint64_t tick_us)
 {
     int hours_arr;
+    timezones_t timezone;
+
+    int weekday;
     char string[16];
     int string_len;
 
@@ -348,7 +377,8 @@ void clock_gui_update(uint64_t tick_us)
     int hours, minutes, seconds;
     int day, month, year;
     clock_time_get_local_date(&hours, &minutes, &seconds, &day, &month, &year);
-
+    clock_time_get_weekday(&weekday);
+    clock_time_get_current_timezone(&timezone);
     // First update the cursor
     pos_t pos;
     bool visible;
@@ -380,7 +410,15 @@ void clock_gui_update(uint64_t tick_us)
     lv_textarea_set_text(ui_Screen2Day, string);
 
     const char * month_strs[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    const char * weekday_strs[] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+    const char * timezone_strs[] = {"UTC", "WET", "WEST", "EST"};
+    const char * weekday_text = (weekday >= 1 && weekday <= 7) ? weekday_strs[weekday - 1] : "---";
+    const char * timezone_text = (timezone >= 0 && timezone < TIMEZONE_COUNT) ? timezone_strs[timezone] : "---";
 
+    lv_label_set_text(ui_Screen1Weekday, weekday_text);
+    lv_label_set_text(ui_Screen1Timezone, timezone_text);
+    lv_label_set_text(ui_Screen2Weekday, weekday_text);
+    lv_label_set_text(ui_Screen2Timezone, timezone_text);
     string_len = snprintf(string, sizeof(string), "%3s.", month_strs[month - 1]);
     lv_textarea_set_text(ui_Screen1Month, string);
     lv_textarea_set_text(ui_Screen2Month, string);

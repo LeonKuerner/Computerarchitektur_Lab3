@@ -7,6 +7,7 @@
 #include "semphr.h"
 
 #include "clock.h"
+#include "clock_dcf77.h"
 #include "clock_time.h"
 
 /********************** Type definitions **********************/
@@ -26,6 +27,8 @@ static int days = CLOCK_TIME_START_DAY;
 static int months = CLOCK_TIME_START_MONTH;
 static int years = CLOCK_TIME_START_YEAR;
 
+static int weekday = 1; // 1 = Monday, 7 = Sunday
+
 static int timezone_offset_hours = CLOCK_TIME_START_OFFSET_HOUR;
 static uint64_t last_tick_us = 0;
 
@@ -35,6 +38,8 @@ static timezone_def_t timezone_def[] = {
     {"WEST",  "Western European Summer Time", 1},
     {"EST",   "Eastern Standard Time", -5}
 };
+
+static timezones_t current_timezone = TIMEZONE_WEST; //placeholder für über dcf77 erhaltene timezone
 
 #ifdef CLOCK_NEED_MUTEX
 static SemaphoreHandle_t clock_semaphore_time = NULL;
@@ -87,6 +92,7 @@ void clock_time_set_utc(int hour, int minute, int second) {
     UNLOCK;
 }
 
+
 void clock_time_get_utc(int * hour, int * minute, int * second) {
     assert (hour != NULL);
     assert (minute != NULL);
@@ -106,6 +112,8 @@ void clock_time_get_local(int * hour, int * minute, int * second) {
 
     LOCK;
     *hour = (hours + timezone_offset_hours) % 24;
+    if (*hour < 0)
+        *hour += 24;
     *minute = minutes;
     *second = seconds;
     UNLOCK;
@@ -121,6 +129,8 @@ void clock_time_get_local_date(int * hour, int * minute, int * second, int * day
 
     LOCK;
     *hour = (hours + timezone_offset_hours) % 24;
+    if (*hour < 0)
+        *hour += 24;
     *minute = minutes;
     *second = seconds;
     *day = days;
@@ -130,22 +140,40 @@ void clock_time_get_local_date(int * hour, int * minute, int * second, int * day
 
 }
 
-void clock_time_set_from_dcf77(int current_hour, int current_minute, int current_day, int current_month, int current_year) {    
-    assert (current_hour >= 0 && current_hour < 24);
-    assert (current_minute >= 0 && current_minute < 60);
-    assert (current_day >= 1 && current_day <= 31);
-    assert (current_month >= 1 && current_month <= 12);
-    assert (current_year >= 1970); // We only support years from 1970 onwards
+void clock_time_set_from_dcf77(clock_dcf77_time_t* decoded_time) {    
+    assert (decoded_time->hour >= 0 && decoded_time->hour < 24);
+    assert (decoded_time->minute >= 0 && decoded_time->minute < 60);
+    assert (decoded_time->day >= 1 && decoded_time->day <= 31);
+    assert (decoded_time->month >= 1 && decoded_time->month <= 12);
+    assert (decoded_time->year >= 1970); // We only support years from 1970 onwards
+    assert (decoded_time->weekday >= 1 && decoded_time->weekday <= 7);
 
     LOCK;
-    hours = current_hour;
-    minutes = current_minute;
-    days = current_day;
-    months = current_month;
-    years = current_year;
+    hours = decoded_time->hour;
+    minutes = decoded_time->minute;
+    days = decoded_time->day;
+    months = decoded_time->month;
+    years = decoded_time->year;
+    weekday = decoded_time->weekday;
+
+    if(decoded_time->dst) {
+        current_timezone = TIMEZONE_WEST; // MESZ
+        timezone_offset_hours = timezone_def[1].hour_offset_UTC; // MESZ
+    } else {
+        current_timezone = TIMEZONE_WET; // MEZ
+        timezone_offset_hours = timezone_def[2].hour_offset_UTC; // MEZ
+    }
 
     seconds = 0;
     last_tick_us = time_us_64();
+    UNLOCK;
+}
+
+void clock_time_get_current_timezone(timezones_t *tz) {
+    assert (tz != NULL);
+
+    LOCK;
+    *tz = current_timezone;
     UNLOCK;
 }
 
@@ -170,6 +198,14 @@ void clock_time_get_date(int * day, int * month, int * year) {
     *day = days;
     *month = months;
     *year = years;
+    UNLOCK;
+}
+
+void clock_time_get_weekday(int * weekday_out) {
+    assert (weekday_out != NULL);
+
+    LOCK;
+    *weekday_out = weekday;
     UNLOCK;
 }
 
